@@ -1,0 +1,508 @@
+---
+title: "Meritocratic Beliefs, Redistribution, and Environmental Priorities"
+author: "Boram Min"
+date: "University of Iowa · POLI 7450"
+abstract: |
+  People who favor redistribution may also prioritize environmental protection, but the two preferences need not go together. Using World Values Survey Wave 7 data from six countries, I examine whether people who consider redistribution essential to democracy are more likely to prioritize environmental protection over economic growth and whether beliefs about the sources of success distinguish different combinations of these attitudes. The fitted association between redistribution and environmental priority is positive in the United States, Canada, Great Britain, and the Netherlands and negative in Japan and South Korea. A similar contrast appears in the joint models. The probability of combining higher redistribution with environmental priority rises toward the luck-and-connections end of the success scale in the first four cases and declines in Japan and South Korea. An exploratory analysis of the two mixed profiles finds a modest negative endpoint difference in the United States, with substantial uncertainty across the other cases. The comparison suggests that beliefs about economic success can help describe how policy preferences go together, while the direction of this relationship depends on the setting.
+output:
+  pdf_document:
+    latex_engine: xelatex
+    number_sections: false
+    keep_tex: false
+geometry: margin=1in
+fontsize: 12pt
+linestretch: 1.2
+mainfont: "Times New Roman"
+indent: true
+header-includes:
+  - \usepackage{booktabs}
+  - \usepackage{float}
+  - \usepackage{needspace}
+  - \usepackage{titlesec}
+  - \titleformat{\section}{\large\bfseries}{}{0em}{}
+  - \titleformat{\subsection}{\normalsize\bfseries}{}{0em}{}
+  - \setlength{\parskip}{0.4em}
+params:
+  data_path: "/Users/minboram/Desktop/POLI7450-final/WVS_Cross-National_Wave_7_stata_v6_0.dta"
+  show_code: false
+---
+
+```{r setup, include=FALSE}
+# -----------------------------------------------------------------------------
+# Required packages: haven, dplyr, tidyr, ggplot2, marginaleffects, nnet, sandwich, knitr
+# Data: WVS Wave 7 v6.0 (Stata). Set `data_path` in the YAML header, or knit with
+#   rmarkdown::render("Meritocratic_Beliefs_Paper.Rmd",
+#                     params = list(data_path = "/path/to/WVS_...v6_0.dta"))
+# Set show_code: true (or params = list(show_code = TRUE)) to print the R code.
+# -----------------------------------------------------------------------------
+knitr::opts_chunk$set(
+  echo = isTRUE(params$show_code), message = FALSE, warning = FALSE,
+  fig.align = "center", dev = "pdf"
+)
+options(width = 90)
+
+library(haven)
+library(dplyr)
+library(ggplot2)
+library(marginaleffects)
+library(nnet)
+library(sandwich)
+library(knitr)
+
+# Country order used throughout (matches the Stata loops and figures)
+countries   <- c("NTH", "CAN", "USA", "UKG", "JPN", "ROK")
+country_lab <- c(NTH = "Netherlands", CAN = "Canada", USA = "United States",
+                 UKG = "Great Britain", JPN = "Japan", ROK = "South Korea")
+
+# Formatting helpers
+minus <- "\u2212"
+f2   <- function(x) sprintf("%.2f", x)
+fnum <- function(x, d = 1, plus = FALSE) {
+  s <- sprintf(paste0("%.", d, "f"), abs(x))
+  ifelse(x < 0, paste0(minus, s), paste0(if (plus) "+" else "", s))
+}
+big  <- function(x) formatC(x, format = "d", big.mark = ",")
+
+# Table helper: small-font booktabs table
+tab <- function(df, align, ...) {
+  cat("\\begin{small}\n\\noindent")
+  cat(kable(df, format = "latex", booktabs = TRUE, linesep = "",
+            align = align, escape = FALSE, ...), "\n")
+  cat("\\end{small}\n")
+}
+
+# Plot theme
+theme_paper <- theme_bw(base_size = 9) +
+  theme(panel.grid.minor = element_blank(),
+        strip.background = element_blank(),
+        strip.text = element_text(face = "bold", size = 10))
+col_line <- "#1A476F"
+```
+
+# Introduction
+
+A person who believes that government should tax the rich to help the poor might also believe that environmental protection should come before economic growth. Both positions can be understood as a willingness to correct outcomes that markets produce. Yet the same person can see economic growth as necessary for maintaining jobs and funding social programs. Likewise, someone who accepts large income differences might still prioritize environmental protection because they care about the local effects of pollution. These examples raise a question about how policy opinions are organized. When do redistribution and environmental priority go together, and do beliefs about how people get ahead help distinguish the people who hold each combination?
+
+This paper examines that question in the United States, Canada, Great Britain, the Netherlands, Japan, and South Korea. I first estimate how the probability of prioritizing the environment varies across the redistribution scale. I then consider four joint profiles formed by crossing a higher or lower redistribution rating with a preference for environmental protection or economic growth. The second analysis makes it possible to see which profile gains predicted probability as people attribute success more to luck and connections. A shift toward higher redistribution can occur among people who prioritize growth, among people who prioritize the environment, or in both groups. Those patterns have different implications for how economic and environmental attitudes fit together.
+
+## Why the two preferences go together
+
+Research on welfare and environmental attitudes has already shown the value of looking at joint preferences. Emilsson (2022) studies Swedish respondents who support welfare and environmental measures together, separately, or neither. The categories allow her to ask whether socioeconomic circumstances relate differently to joint support and to support in only one domain. Khan et al. (2023) also study Swedish public opinion, focusing on policies that explicitly combine social and ecological goals. Their approach directs attention to policy design. This paper instead uses two separate survey items to ask which attitudes people combine, including among respondents who have never been asked to consider a specific eco-social package.
+
+There are reasons to expect a positive relationship. To some respondents, income inequality and environmental damage both arise from market activity and require a collective response. A general disposition toward public intervention could therefore make respondents sympathetic to both priorities. But growth has a distributive meaning of its own. People who are worried about income insecurity can favor redistribution and still regard employment as the more urgent objective. Similarly, environmental priority can reflect concerns about local land use, air quality, or conservation that have little to do with preferences about taxation. The wording of the WVS item makes this distinction important because it asks respondents to choose under a stated trade-off involving economic growth and jobs.
+
+A second explanation concerns political organization. Converse (1964) describes how beliefs may show more or less constraint, in the sense that holding one position can help predict another. Zaller (1992) emphasizes the role of elite messages in shaping the considerations that citizens encounter and use when answering survey questions. In the United States, McCright and Dunlap (2011) document partisan and ideological polarization on global warming, and McCright, Xiao, and Dunlap (2014) find a partisan divide in support for environmental spending. These studies give a reason to expect political cues to connect environmental attitudes to other issues in some settings. The relationship can look different where parties offer voters different combinations of economic and environmental positions. Also, as Fowler et al. (2023) show for the United States, citizens whose issue positions are poorly summarized by one ideological dimension should be distinguished from citizens who hold middle positions across issues. In this paper, holding a mixed profile describes a combination of two answers. It carries no assumption about a respondent's overall ideological moderation.
+
+## Beliefs about success and the fairness of intervention
+
+The redistribution literature gives a more direct reason to consider beliefs about how people succeed. Piketty (1995) models how different experiences of mobility can lead people to form different beliefs about the return to effort and the incentive costs of redistribution. Alesina and Angeletos (2005) argue that people are more willing to correct inequalities they see as due to luck or other unfair advantages. Their model also allows beliefs and policy to reinforce each other over time. Fong (2001) provides survey evidence linking explanations for economic outcomes with redistribution preferences after accounting for material self-interest. Alesina and La Ferrara (2005) likewise show the importance of beliefs about opportunity and mobility, and Alesina, Stantcheva, and Teso (2018) find that responses to information about mobility differ across political groups. Together, these studies make it plausible that attitudes toward redistribution depend partly on what respondents think produces inequality.
+
+A belief that people get ahead through effort can make existing differences appear deserved. Mijs (2021) connects such beliefs to the legitimation of inequality and shows that stronger meritocratic explanations can coexist with greater inequality. The WVS question in this study captures a particular component of that argument. It asks whether hard work or luck and connections matter more for getting ahead. The answer describes respondents' view of how the economy works. It leaves open whether they endorse merit as a principle or consider the resulting distribution fair. Someone can value hard work and still believe that connections determine who gets ahead under current conditions.
+
+Hilmar (2026) connects meritocratic beliefs with questions of climate justice. The connection is relevant because environmental policies can impose costs on households, workers, and firms that differ in their ability to adjust. Research on environmental taxes shows several reasons why the distribution of those costs matters. Kallbekken and Sælen (2011) consider how environmental, distributional, and self-interest concerns enter judgments about fuel taxes. Carattini, Carvalho, and Fankhauser (2018) review how policy design, including the use of tax revenue, can affect public acceptance. Douenne and Fabre (2022) show that opposition to a tax-and-dividend proposal in France was linked to pessimistic beliefs about its consequences, even though the proposal returned revenue to households. The perceived fairness of an environmental policy thus depends in part on who is expected to pay and who is expected to benefit.
+
+Fairness is also only one reason people may accept or resist intervention. Harring and Jagers (2013) examine trust alongside values and self-interest in explaining support for a higher carbon dioxide tax in Sweden. Fairbrother, Johansson Sevä, and Kulin (2019) find that political trust conditions the relationship between climate beliefs and support for fossil fuel taxes across Europe. This evidence concerns specific taxes. It motivates a possible connection between economic beliefs and environmental preferences, while the outcome here captures the priority assigned to protection when respondents are asked to weigh it against growth. Under this framing, a person who sees economic success as shaped by forces beyond individual control might favor protecting households through redistribution but still choose growth because of employment concerns. A person who sees both inequality and environmental damage as collective problems might choose higher redistribution and environmental priority together.
+
+These arguments lead to two hypotheses. The first concerns the two policy attitudes themselves. The second asks whether beliefs about success help sort people into the four combinations. I do not predict a common direction for H2, because the literature gives reasons to expect it to differ across political settings. H1 is also testable if the pattern is absent or reversed in some countries.
+
+**H1.** Higher redistribution ratings are positively associated with prioritizing environmental protection over economic growth.
+
+**H2.** Beliefs about the sources of economic success are associated with the probability of holding each joint redistribution and environmental priority profile, considered together.
+
+# Data and Method
+
+## Data and measures
+
+I use the World Values Survey Wave 7 cross-national file, version 6.0, covering the 2017--2022 wave (World Values Survey Association 2024). The analysis uses six cases: the United States, Canada, Great Britain, the Netherlands, Japan, and South Korea. Each model is estimated within a single country sample. The six cases are a selected comparison, and the models are estimated without survey weights. They use respondents who have valid values on the variables in the relevant model, including grouped voting intention. Because the analytic samples depend on these requirements, the estimates describe relationships in the model samples.
+
+I measure redistribution with Q241. Respondents rate the extent to which taxing the rich and subsidizing the poor is an essential characteristic of democracy. The regular scale runs from 1 to 10, with higher values indicating greater importance. A separate code of 0 can be used when a respondent volunteers that the practice is against democracy. The analysis retains this code when recorded, places it in the lower group in the joint analysis, and displays fitted probabilities at 1 through 10 in the first analysis.
+
+Environmental priority comes from Q111. One response gives priority to environmental protection even at a cost to growth and employment. The other gives priority to growth and job creation even at some environmental cost. I code environmental priority as 1 and growth priority as 0, leaving other and missing answers outside the analysis. The result captures a relative priority under a particular framing. In particular, choosing growth under this framing is compatible with favoring environmental measures that respondents perceive as having few costs to employment.
+
+```{r data-prep}
+# ---- Read data and keep the six country samples ------------------------------
+raw <- read_dta(params$data_path, encoding = "latin1")
+
+keep_vars <- c("C_COW_ALPHA", "Q110", "Q111", "Q223", "Q241", "Q260", "Q262",
+               "Q273", "Q275", "Q279", "Q285", "Q286", "Q288")
+raw <- raw[as.character(raw$C_COW_ALPHA) %in% countries, keep_vars]
+
+# Party label (Q223) must be extracted before labels are stripped
+q223_lab  <- attr(raw$Q223, "labels")
+party_name <- names(q223_lab)[match(as.numeric(raw$Q223), as.numeric(q223_lab))]
+
+d <- raw |>
+  zap_labels() |>
+  mutate(across(-C_COW_ALPHA, as.numeric),
+         country    = as.character(C_COW_ALPHA),
+         party_name = party_name)
+
+# ---- Variable coding (follows the Stata do-file) ----------------------------
+d <- d |>
+  mutate(
+    # Dependent variable: environment (1) vs. growth (0)
+    b_enviprot   = case_when(Q111 == 1 ~ 1, Q111 == 2 ~ 0, .default = NA_real_),
+    # Redistribution rating (Q241); the code 0 is retained
+    redist_c     = if_else(Q241 < 0, NA_real_, Q241),
+    # Beliefs about success (Q110): 1 = hard work ... 10 = luck and connections
+    success_c    = if_else(Q110 >= 1, Q110, NA_real_),
+    age_c        = if_else(Q262 >= 1, Q262, NA_real_),
+    female       = case_when(Q260 == 2 ~ 1, Q260 == 1 ~ 0, .default = NA_real_),
+    marriage_c   = case_when(Q273 %in% c(1, 2) ~ 1, Q273 >= 3 ~ 0, .default = NA_real_),
+    edu_c        = case_when(Q275 >= 0 & Q275 <= 3 ~ 1,
+                             Q275 %in% c(4, 5)     ~ 2,
+                             Q275 > 5              ~ 3, .default = NA_real_),
+    employment_c = if_else(Q279 >= 1, Q279, NA_real_),
+    famsaving_c  = if_else(Q286 >= 1, Q286, NA_real_),
+    head_c       = case_when(Q285 == 1 ~ 1, Q285 == 2 ~ 0, .default = NA_real_),
+    incscale_c   = if_else(Q288 >= 1, Q288, NA_real_)
+  )
+
+# ---- Joint outcome: redistribution (6-10 vs. 0-5) x environment/growth -------
+d <- d |>
+  mutate(
+    redist_support = as.numeric(redist_c >= 6),
+    joint_pref = case_when(
+      redist_support == 1 & b_enviprot == 1 ~ 1,   # higher redist. + environment
+      redist_support == 1 & b_enviprot == 0 ~ 2,   # higher redist. + growth
+      redist_support == 0 & b_enviprot == 1 ~ 3,   # lower redist.  + environment
+      redist_support == 0 & b_enviprot == 0 ~ 4,   # lower redist.  + growth
+      .default = NA_real_)
+  )
+
+# ---- Party groups (Q223) -----------------------------------------------------
+# Keep named parties (labels such as "USA: ..."); pool parties with fewer than 50
+# respondents with a valid joint outcome, and the "Other" response, into 999999.
+d <- d |>
+  group_by(country, Q223) |>
+  mutate(fig_party_n = sum(!is.na(joint_pref))) |>
+  ungroup() |>
+  mutate(
+    named = !is.na(Q223) & Q223 >= 0 & !is.na(party_name) &
+      grepl("^[A-Z]{3}:", trimws(party_name)) &
+      !grepl("correct answer", tolower(party_name), fixed = TRUE),
+    fig_party = if_else(named, Q223, NA_real_),
+    fig_party = if_else(!is.na(fig_party) & fig_party_n < 50, 999999, fig_party),
+    fig_party = if_else(!is.na(party_name) & tolower(trimws(party_name)) == "other",
+                        999999, fig_party)
+  )
+
+# Categorical controls as factors (lowest code = reference, as in Stata)
+for (v in c("female", "marriage_c", "edu_c", "employment_c", "head_c", "fig_party")) {
+  d[[v]] <- factor(d[[v]])
+}
+d$country <- factor(d$country, levels = countries)
+```
+
+For the joint outcome, I group redistribution responses into 6--10 and 0--5, then cross that grouping with the two environmental responses. Table 1 shows the four resulting profiles. The split provides a simple way to compare the combinations, but respondents close to the cutoff can be similar in their underlying views. The two mixed profiles put relatively greater emphasis on one domain. People in those profiles can have reasons for their choices that are internally consistent.
+
+**Table 1. Joint policy profiles**
+
+```{r table1, results="asis"}
+t1 <- data.frame(
+  a = c("Higher (6--10)", "Lower (0--5)"),
+  b = c("1. Higher redistribution and environment",
+        "3. Lower redistribution and environment (mixed)"),
+  c = c("2. Higher redistribution and growth (mixed)",
+        "4. Lower redistribution and growth")
+)
+names(t1) <- c("\\textbf{Redistribution rating}", "\\textbf{Environment priority}",
+               "\\textbf{Growth priority}")
+tab(t1, align = c("l", "p{5.4cm}", "p{5.4cm}"))
+```
+
+\begin{small}\noindent Source. Author's coding of WVS Wave 7, Q111 and Q241.\end{small}
+
+```{r table2-data}
+# ---- Table 2: distribution of joint profiles by country ---------------------
+t2_counts <- d |>
+  filter(!is.na(joint_pref)) |>
+  count(country, joint_pref) |>
+  tidyr::complete(country, joint_pref = 1:4, fill = list(n = 0)) |>
+  group_by(country) |>
+  mutate(total = sum(n), pct = 100 * n / total) |>
+  ungroup()
+
+share <- function(cc, k) t2_counts$pct[t2_counts$country == cc & t2_counts$joint_pref == k]
+```
+
+Table 2 shows how the four profiles are distributed across the six country samples. Higher redistribution paired with environmental priority (Profile 1) was the most common combination in all six countries. The United States had the lowest share in Profile 1 (`r sprintf("%.2f", share("USA", 1))`%) and the highest share in the lower-redistribution, growth-priority profile (`r sprintf("%.2f", share("USA", 4))`%).
+
+**Table 2. Distribution of joint policy profiles by country**
+
+```{r table2, results="asis"}
+cell <- function(n, p) sprintf("%s (%.2f\\%%)", big(n), p)
+
+# Countries ordered alphabetically by WVS country code, as in the paper
+# (CAN, JPN, NTH, ROK, UKG, USA)
+ord <- sort(countries)
+rows <- lapply(ord, function(cc) {
+  x <- t2_counts[t2_counts$country == cc, ]
+  c(country_lab[[cc]], cell(x$n, x$pct), cell(x$total[1], 100))
+})
+tot <- t2_counts |> group_by(joint_pref) |> summarise(n = sum(n), .groups = "drop")
+grand <- sum(tot$n)
+tot_row <- c("\\textbf{Total}",
+             paste0("\\textbf{", cell(tot$n, 100 * tot$n / grand), "}"),
+             paste0("\\textbf{", cell(grand, 100), "}"))
+t2 <- as.data.frame(do.call(rbind, c(rows, list(tot_row))), stringsAsFactors = FALSE)
+names(t2) <- paste0("\\textbf{", c("Country", paste("Profile", 1:4), "Total"), "}")
+tab(t2, align = c("l", rep("r", 5)))
+```
+
+\begin{small}\noindent Source. Author's tabulation of WVS Wave 7, Q111 and Q241. Cells show counts and within-country percentages. Profile numbers follow Table 1.\end{small}
+
+Success beliefs are measured using Q110. The scale places hard work at 1 and luck and connections at 10. I treat it as a numeric predictor and use the full range to show fitted probabilities. A higher score represents a weaker effort-based explanation of success. The item combines luck with connections, so the estimates cannot distinguish belief in random advantage from belief in advantages gained through social networks.
+
+## Statistical approach
+
+For H1, I fit a binary logit model in each country with environmental priority as the outcome. The model includes the redistribution rating and the success-belief scale as numeric predictors. Both this model and the models below adjust for age and age squared, sex, marital or cohabitation status, education, employment, family savings, whether the respondent is the chief wage earner, household income scale, and grouped voting intention. Party groupings come from Q223. I combine named parties with fewer than 50 respondents with a valid joint outcome into an "Other parties" group, along with responses labeled "Other." Grouping uses country-specific counts before the model's complete-case exclusions. Respondents without an eligible party code are omitted by the regression. Party adjustment accounts for observed vote intention at the survey date, which could reflect some of the same prior attitudes as the outcomes.
+
+To summarize H1, I set the redistribution rating in turn to each value from 1 to 10, predict environmental priority for each respondent at that value, and average predictions within the country's estimation sample. Each curve therefore uses the same covariate distribution across its own fitted values. The country curves use different samples and covariate distributions. This matters when comparing levels across countries. I treat the redistribution scale as linear on the log-odds scale, so a consistently rising or falling curve reflects the specification as well as the estimated coefficient.
+
+For H2, I fit a multinomial logit using the four profiles as nominal categories. Higher redistribution with growth priority (Profile 2) is the reference. The model estimates three success-belief coefficients, one for the log odds of each other profile relative to Profile 2. I test the three coefficients jointly with a Wald test, but I base the H2 interpretation on the predicted probability curves rather than on the test statistics. At each value of success beliefs from 1 to 10, I average the predicted probabilities over the observations in the model sample.
+
+For an exploratory analysis, I code Profiles 2 and 3 together as mixed and Profiles 1 and 4 together as aligned. I then fit a separate binary logit for mixed preferences, with success beliefs and the same controls. The quantity of interest is the average predicted probability at 10 minus the average at 1, in percentage points. I compute the contrast from both margins together, so the confidence interval reflects their shared sampling uncertainty. Each regression uses robust standard errors. The graphs for H1 and H2 display pointwise uncertainty for the predicted probabilities. The mixed-profile table directly reports uncertainty for endpoint differences within each country.
+
+```{r model-helpers}
+# Controls shared by all models (age + age^2 via I(); factors defined above)
+ctrl <- paste("age_c + I(age_c^2) + female + marriage_c + edu_c + employment_c +",
+              "famsaving_c + head_c + incscale_c + fig_party")
+ctrl_vars <- c("age_c", "female", "marriage_c", "edu_c", "employment_c",
+               "famsaving_c", "head_c", "incscale_c", "fig_party")
+
+# Complete-case estimation sample for one country (the regression drops
+# respondents with any missing model variable, as Stata does)
+model_data <- function(cc, y, x) {
+  dat <- d[d$country == cc, c(y, x, ctrl_vars)]
+  dat <- dat[complete.cases(dat), ]
+  droplevels(dat)
+}
+
+# Robust (Huber-White) covariance matrix with Stata's n/(n-1) small-sample factor,
+# i.e. the equivalent of Stata's vce(robust)
+robust_vcov <- function(m) {
+  G <- estfun(m)
+  n <- NROW(G)
+  V <- vcov(m)
+  G <- G[, colnames(V), drop = FALSE]
+  V %*% crossprod(G) %*% V * n / (n - 1)
+}
+```
+
+# Findings
+
+## Redistribution ratings and environmental priority
+
+```{r h1-fit}
+# ---- H1: logit of environmental priority on redistribution + success beliefs ----
+h1 <- lapply(countries, function(cc) {
+  dat <- model_data(cc, "b_enviprot", c("redist_c", "success_c"))
+  m   <- glm(as.formula(paste("b_enviprot ~ redist_c + success_c +", ctrl)),
+             family = binomial, data = dat)
+  V   <- robust_vcov(m)
+  p   <- avg_predictions(m, variables = list(redist_c = 1:10), vcov = V)
+  data.frame(country = cc, x = p$redist_c, est = p$estimate,
+             lo = p$conf.low, hi = p$conf.high, n = nobs(m))
+})
+h1 <- bind_rows(h1)
+h1$country <- factor(h1$country, levels = countries)
+
+h1p <- function(cc, x) f2(h1$est[h1$country == cc & h1$x == x])
+```
+
+Figure 1 shows the adjusted association for H1. The fitted probability of prioritizing environmental protection is higher at larger redistribution ratings in the United States, Canada, Great Britain, and the Netherlands. The United States has the largest upward difference in the figure. The probability rises from about `r h1p("USA", 1)` at a redistribution rating of 1 to about `r h1p("USA", 10)` at 10. In Canada, it rises from roughly `r h1p("CAN", 1)` to `r h1p("CAN", 10)`. Great Britain starts at about `r h1p("UKG", 1)` and rises to `r h1p("UKG", 10)`, and the Netherlands begins at about `r h1p("NTH", 1)` and reaches `r h1p("NTH", 10)`. These values are approximate fitted probabilities. For example, the Netherlands has a higher predicted probability at both endpoints than the United States, while the difference between its own endpoints is smaller.
+
+**Figure 1. Redistribution rating and predicted environmental priority**
+
+```{r fig1, fig.width=6.3, fig.height=4.15}
+ggplot(h1, aes(x, est)) +
+  geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.25, colour = col_line) +
+  geom_line(colour = col_line) +
+  facet_wrap(~ country, nrow = 2) +
+  scale_x_continuous(breaks = c(1, 3, 5, 7, 9, 10)) +
+  scale_y_continuous(breaks = seq(0.4, 0.8, 0.1), labels = function(x) sub("^0", "", sprintf("%.1f", x))) +
+  labs(x = "Support for redistribution", y = "Pr(Environment over growth)") +
+  theme_paper
+```
+
+\begin{small}\noindent Source. Author's estimates using WVS Wave 7. Bars show pointwise 95\% confidence intervals. Panels use a common probability scale. NTH = Netherlands, CAN = Canada, USA = United States, UKG = Great Britain, JPN = Japan, and ROK = South Korea.\end{small}
+
+In Japan and South Korea, the fitted curves slope downward. Japan moves from roughly `r h1p("JPN", 1)` to `r h1p("JPN", 10)`, while South Korea moves from about `r h1p("ROK", 1)` to `r h1p("ROK", 10)`. The intervals in these two panels are relatively wide, especially near the low end of the redistribution scale. Taken together, the six fitted models give partial descriptive support for H1. The common positive direction in four cases coexists with a negative fitted direction in two. The intervals around individual predictions do not give the confidence intervals for endpoint differences or for comparisons of slopes across countries.
+
+## Success beliefs and the four profiles
+
+```{r h2-fit}
+# ---- H2: multinomial logit of the four profiles (reference = Profile 2) ---------
+fit_h2 <- function(cc) {
+  dat <- model_data(cc, "joint_pref", "success_c")
+  dat$joint_f <- relevel(factor(dat$joint_pref), ref = "2")
+  f <- as.formula(paste("joint_f ~ success_c +", ctrl))
+  m <- multinom(f, data = dat, trace = FALSE, maxit = 500, Hess = TRUE)
+  if (m$convergence != 0) warning(cc, ": multinomial model did not converge")
+  V <- robust_vcov(m)
+  p <- avg_predictions(m, variables = list(success_c = 1:10), vcov = V)
+  data.frame(country = cc, outcome = as.integer(as.character(p$group)),
+             x = p$success_c, est = p$estimate, lo = p$conf.low, hi = p$conf.high,
+             n = nrow(dat))
+}
+h2 <- bind_rows(lapply(countries, fit_h2))
+h2$country <- factor(h2$country, levels = countries)
+h2$outcome <- factor(h2$outcome, levels = 1:4, labels = paste("Outcome", 1:4))
+
+plot_h2 <- function(dat) {
+  ggplot(dat, aes(x, est)) +
+    geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.3, colour = col_line) +
+    geom_line(colour = col_line) +
+    facet_grid(country ~ outcome) +
+    scale_x_continuous(breaks = c(1, 5, 10)) +
+    scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2),
+                       labels = function(x) sub("^0\\.", ".", sprintf("%.1f", x))) +
+    labs(x = "Beliefs about economic success", y = "Predicted probability") +
+    theme_paper
+}
+```
+
+Figure 2 shows the United States and Japan. As the success score rises in the United States, the probability of combining higher redistribution with environmental priority increases. The probability of lower redistribution with growth declines. The higher-redistribution and growth curve changes little, while the lower-redistribution and environment curve declines. This is consistent with a redistribution shift among respondents who prioritize the environment, although the model estimates joint probabilities for the whole sample. It does not track individuals switching opinions.
+
+**Figure 2. Success beliefs and joint profiles in the United States and Japan**
+
+```{r fig2, fig.width=6.4, fig.height=3.4}
+plot_h2(filter(h2, country %in% c("USA", "JPN")) |> droplevels())
+```
+
+\begin{small}\noindent Source. Author's estimates using WVS Wave 7. Bars show pointwise 95\% confidence intervals. Outcome numbers refer to the profiles in Table 1. Beliefs about economic success: 1 = hard work, 10 = luck and connections.\end{small}
+
+The Japanese estimates move differently. Higher redistribution with environmental priority becomes less common in the fitted distribution, and lower redistribution with growth becomes more common. The intervals in Japan are wider than those in the U.S. figure. Table 3 summarizes the fitted patterns, including the other four countries. Canada and Great Britain resemble the United States in the upward direction of Profile 1, but Canada also shows a modest increase in higher redistribution paired with growth. In the Netherlands, the higher-redistribution and environment profile becomes more common while the other profiles decline in the fitted distribution. In South Korea, the decrease in higher redistribution paired with environmental priority appears alongside a rise in higher redistribution paired with growth.
+
+**Table 3. Direction of the fitted joint profiles as success scores rise**
+
+```{r table3, results="asis"}
+t3 <- data.frame(
+  c1 = c("United States", "Canada", "Great Britain", "Netherlands", "Japan", "South Korea"),
+  c2 = c("Rises", "Rises", "Rises", "Rises", "Declines", "Declines"),
+  c3 = c("Little change", "Rises slightly", "Little change", "Declines slightly", "Rises slightly", "Rises"),
+  c4 = c("Declines", "Declines", "Little change", "Declines", "Declines slightly", "Rises slightly"),
+  c5 = c("Declines", "Declines", "Declines", "Declines", "Rises", "Declines slightly")
+)
+names(t3) <- paste0("\\textbf{", c("Country", paste("Profile", 1:4)), "}")
+tab(t3, align = c("l", rep("l", 4)))
+```
+
+\begin{small}\noindent Source. Author's estimates using WVS Wave 7. Directions summarize fitted curves from 1 (hard work) to 10 (luck and connections). The curves for all six countries are shown in the Appendix.\end{small}
+
+South Korea illustrates why Profile 1 alone gives an incomplete picture. If one only saw this profile decline, one might expect that redistribution becomes less common as respondents give more weight to luck and connections. The increase in Profile 2 shows that this interpretation requires looking at the sum of the two higher-redistribution profiles. Likewise, the sum of Profiles 1 and 3 gives the overall fitted environmental priority. Comparing these sums with formal contrasts would help determine how much of the change occurs along each dimension. Here the evidence for H2 is the pattern in the fitted curves.
+
+## Exploratory analysis of mixed preferences
+
+```{r h3-fit}
+# ---- Exploratory: mixed (Profiles 2, 3) vs. aligned (Profiles 1, 4) ----------------
+d$mixed <- ifelse(d$joint_pref %in% c(2, 3), 1,
+                  ifelse(d$joint_pref %in% c(1, 4), 0, NA_real_))
+
+h3 <- bind_rows(lapply(c("USA", "CAN", "UKG", "NTH", "JPN", "ROK"), function(cc) {
+  dat <- model_data(cc, "mixed", "success_c")
+  m   <- glm(as.formula(paste("mixed ~ success_c +", ctrl)),
+             family = binomial, data = dat)
+  V   <- robust_vcov(m)
+  # Average predicted probability at 10 minus at 1, with the delta-method CI
+  # computed jointly from both margins
+  cmp <- avg_comparisons(m, variables = list(success_c = c(1, 10)), vcov = V)
+  data.frame(country = cc, est = 100 * cmp$estimate,
+             lo = 100 * cmp$conf.low, hi = 100 * cmp$conf.high, p = cmp$p.value)
+}))
+
+h3g <- function(cc, col, plus = FALSE) fnum(h3[[col]][h3$country == cc], 1, plus)
+h3p <- function(cc) sprintf("%.3f", h3$p[h3$country == cc])
+```
+
+Table 4 reports the difference in the predicted probability of a mixed profile between the two endpoints of the success scale. The U.S. estimate is `r h3g("USA", "est")` percentage points, with a 95 percent confidence interval from `r h3g("USA", "lo")` to `r h3g("USA", "hi")`. The fitted probability of holding either mixed profile is therefore lower at the luck-and-connections endpoint in the U.S. model. The interval only narrowly excludes zero, and its p-value of `r h3p("USA")` is unadjusted for the six country comparisons. This result is best treated as suggestive.
+
+**Table 4. Predicted change in the probability of holding mixed preferences**
+
+```{r table4, results="asis"}
+t4 <- h3 |>
+  mutate(Country = unname(country_lab[country]),
+         Change  = fnum(est, 1, TRUE),
+         CI      = sprintf("[%s, %s]", fnum(lo, 1, TRUE), fnum(hi, 1, TRUE)),
+         pval    = sprintf("%.3f", p)) |>
+  select(Country, Change, CI, pval)
+# xelatex/pdf tables: write the minus sign as math so it renders in any locale
+t4[] <- lapply(t4, function(x) gsub(minus, "$-$", x, fixed = TRUE))
+names(t4) <- paste0("\\textbf{", c("Country", "Change (pp)", "95\\% CI (pp)", "p-value"), "}")
+tab(t4, align = c("l", "r", "r", "r"))
+```
+
+\begin{small}\noindent Source. Author's estimates using WVS Wave 7. Each contrast subtracts the predicted probability at 1 from the predicted probability at 10. The p-values are two-sided and unadjusted.\end{small}
+
+Canada, Great Britain, and the Netherlands also have negative point estimates. Japan and South Korea have positive estimates. Each of these five intervals includes zero and allows a range of plausible associations. For example, the South Korean point estimate is `r h3g("ROK", "est", TRUE)` percentage points, but its interval runs from `r h3g("ROK", "lo")` to `r h3g("ROK", "hi", TRUE)`. These are separate within-country contrasts. A difference in statistical significance across countries provides no direct test that the countries' contrasts differ. Also, a small change in the total probability of mixed preferences can occur when the two mixed profiles move in opposite directions. The separate binary logit summarizes the combined probability, and the multinomial models remain more informative about which profile changes.
+
+# Conclusion
+
+This paper asked whether redistribution and environmental priority go together and whether beliefs about economic success help describe who holds different combinations of these attitudes. The positive association between redistribution ratings and environmental priority in four of the six fitted models provides partial support for H1. For H2, the predicted probability of higher redistribution with environmental priority moves upward toward the luck-and-connections end of the success scale in those same four cases. It moves downward in Japan and South Korea. The contrast shows why it matters to allow the two preferences to be combined in several ways. In South Korea, for example, a higher success-belief score is associated with more predicted probability in the profile that pairs higher redistribution with growth.
+
+One possible interpretation is that U.S. respondents who see success as shaped by luck and connections are also more willing to see inequality and environmental problems as requiring collective responses. Political rhetoric and party competition offer another explanation for why these attitudes can align. Party controls may account for some of the observed sorting, but people with the same reported vote intention can still differ in ideology, issue exposure, and the importance they attach to each issue. The difference between the U.S. and Japanese profiles is also consistent with a role for differing political contexts. The current models do not measure elite messages, test a fairness mechanism, or explain why the specific country patterns emerge.
+
+A next step would be to examine whether the same patterns hold with a direct redistribution item and separate measures of support for particular environmental policies. Using alternative cutoffs and comparing estimates with and without survey weights and the party requirement would show how sensitive the results are to the coding and model sample. The main result of this comparison is that people who share one policy preference can differ systematically on the other, and the combinations associated with beliefs about success vary across the six settings.
+
+\newpage
+
+# References
+
+\begingroup
+\setlength{\parindent}{-0.5in}\setlength{\leftskip}{0.5in}\setlength{\parskip}{0.5em}
+\raggedright
+
+Alesina, Alberto, and George-Marios Angeletos. 2005. "Fairness and Redistribution." *American Economic Review* 95 (4), 960--980. <https://doi.org/10.1257/0002828054825655>
+
+Alesina, Alberto, and Eliana La Ferrara. 2005. "Preferences for Redistribution in the Land of Opportunities." *Journal of Public Economics* 89 (5--6), 897--931. <https://doi.org/10.1016/j.jpubeco.2004.05.009>
+
+Alesina, Alberto, Stefanie Stantcheva, and Edoardo Teso. 2018. "Intergenerational Mobility and Preferences for Redistribution." *American Economic Review* 108 (2), 521--554. <https://doi.org/10.1257/aer.20162015>
+
+Carattini, Stefano, Maria Carvalho, and Sam Fankhauser. 2018. "Overcoming Public Resistance to Carbon Taxes." *WIREs Climate Change* 9 (5), e531. <https://doi.org/10.1002/wcc.531>
+
+Converse, Philip E. 1964. "The Nature of Belief Systems in Mass Publics." In *Ideology and Discontent*, edited by David E. Apter, 206--261. New York, Free Press of Glencoe.
+
+Douenne, Thomas, and Adrien Fabre. 2022. "Yellow Vests, Pessimistic Beliefs, and Carbon Tax Aversion." *American Economic Journal: Economic Policy* 14 (1), 81--110. <https://doi.org/10.1257/pol.20200092>
+
+Emilsson, Kajsa. 2022. "Attitudes towards Welfare and Environmental Policies and Concerns: A Matter of Self-Interest, Personal Capability, or Beyond?" *Journal of European Social Policy* 32 (5), 592--606. <https://doi.org/10.1177/09589287221101342>
+
+Fairbrother, Malcolm, Ingemar Johansson Sevä, and Joakim Kulin. 2019. "Political Trust and the Relationship between Climate Change Beliefs and Support for Fossil Fuel Taxes: Evidence from a Survey of 23 European Countries." *Global Environmental Change* 59, 102003. <https://doi.org/10.1016/j.gloenvcha.2019.102003>
+
+Fong, Christina. 2001. "Social Preferences, Self-Interest, and the Demand for Redistribution." *Journal of Public Economics* 82 (2), 225--246. <https://doi.org/10.1016/S0047-2727(00)00141-9>
+
+Fowler, Anthony, Seth J. Hill, Jeffrey B. Lewis, Chris Tausanovitch, Lynn Vavreck, and Christopher Warshaw. 2023. "Moderates." *American Political Science Review* 117 (2), 643--660. <https://doi.org/10.1017/S0003055422000818>
+
+Harring, Niklas, and Sverker C. Jagers. 2013. "Should We Trust in Values? Explaining Public Support for Pro-Environmental Taxes." *Sustainability* 5 (1), 210--227. <https://doi.org/10.3390/su5010210>
+
+Hilmar, Till. 2026. "The Missing Nexus: Taking Meritocracy Beliefs Seriously in Climate Justice Research." *Climatic Change* 179, 61. <https://doi.org/10.1007/s10584-026-04129-0>
+
+Kallbekken, Steffen, and Håkon Sælen. 2011. "Public Acceptance for Environmental Taxes: Self-Interest, Environmental and Distributional Concerns." *Energy Policy* 39 (5), 2966--2973.
+
+Khan, Jamil, Kajsa Emilsson, Martin Fritz, Max Koch, Roger Hildingsson, and Håkan Johansson. 2023. "Ecological Ceiling and Social Floor: Public Support for Eco-Social Policies in Sweden." *Sustainability Science* 18, 1519--1532. <https://doi.org/10.1007/s11625-022-01221-z>
+
+McCright, Aaron M., and Riley E. Dunlap. 2011. "The Politicization of Climate Change and Polarization in the American Public's Views of Global Warming, 2001--2010." *The Sociological Quarterly* 52 (2), 155--194. <https://doi.org/10.1111/j.1533-8525.2011.01198.x>
+
+McCright, Aaron M., Chenyang Xiao, and Riley E. Dunlap. 2014. "Political Polarization on Support for Government Spending on Environmental Protection in the USA, 1974--2012." *Social Science Research* 48, 251--260. <https://doi.org/10.1016/j.ssresearch.2014.06.008>
+
+Mijs, Jonathan J. B. 2021. "The Paradox of Inequality: Income Inequality and Belief in Meritocracy Go Hand in Hand." *Socio-Economic Review* 19 (1), 7--35. <https://doi.org/10.1093/ser/mwy051>
+
+Piketty, Thomas. 1995. "Social Mobility and Redistributive Politics." *Quarterly Journal of Economics* 110 (3), 551--584. <https://doi.org/10.2307/2946692>
+
+World Values Survey Association. 2024. *World Values Survey Wave 7 (2017--2022) Cross-National Data Set*. Version 6.0. <https://doi.org/10.14281/18241.24>
+
+Zaller, John R. 1992. *The Nature and Origins of Mass Opinion*. Cambridge University Press.
+
+\endgroup
+
+\newpage
+
+# Appendix: Joint-profile curves for all six countries
+
+The figure below reproduces the H2 specification for every country and underlies the directions summarized in Table 3 (Figure 2 shows the United States and Japan only).
+
+```{r fig-appendix, fig.width=6.4, fig.height=7.5}
+plot_h2(h2)
+```
+
+\begin{small}\noindent Source. Bars show pointwise 95\% confidence intervals. Outcome numbers refer to the profiles in Table 1. Beliefs about economic success: 1 = hard work, 10 = luck and connections.\end{small}
